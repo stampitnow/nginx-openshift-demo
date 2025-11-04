@@ -1,0 +1,109 @@
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: nginx-app
+  labels:
+    app: nginx-app
+    app.kubernetes.io/name: nginx-app
+spec:
+  # 빌드 트리거 설정
+  triggers:
+  - type: ConfigChange
+  - type: ImageChange
+    imageChange: {}
+  - type: GitHub
+    github:
+      secret: ${GITHUB_WEBHOOK_SECRET}
+  - type: Generic
+    generic:
+      secret: ${GENERIC_WEBHOOK_SECRET}
+
+  # 소스 설정
+  source:
+    type: Git
+    git:
+      uri: https://github.com/<your-username>/nginx-openshift-demo.git
+      ref: main
+    contextDir: /
+
+  # 빌드 전략
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Dockerfile
+      # 빌드 시 환경 변수
+      env:
+      - name: BUILD_LOGLEVEL
+        value: "5"
+      # 베이스 이미지 강제 pull
+      forcePull: false
+      # 레이어 캐싱 비활성화 (항상 최신 상태 유지)
+      noCache: false
+
+  # 빌드 결과 이미지 저장 위치
+  output:
+    to:
+      kind: ImageStreamTag
+      name: nginx-app:latest
+
+  # 리소스 제한
+  resources:
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+    requests:
+      cpu: "500m"
+      memory: "512Mi"
+
+  # 빌드 완료 후 데드라인 (초)
+  completionDeadlineSeconds: 1800
+
+  # 빌드 실패 시 재시도 없음
+  successfulBuildsHistoryLimit: 5
+  failedBuildsHistoryLimit: 5
+
+---
+# ImageStream - 빌드된 이미지 관리
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: nginx-app
+  labels:
+    app: nginx-app
+    app.kubernetes.io/name: nginx-app
+spec:
+  lookupPolicy:
+    local: true
+  tags:
+  - name: latest
+    from:
+      kind: DockerImage
+      name: nginx-app:latest
+    importPolicy:
+      scheduled: true
+    referencePolicy:
+      type: Local
+
+---
+# Binary Build를 위한 BuildConfig (로컬 소스 사용)
+# apiVersion: build.openshift.io/v1
+# kind: BuildConfig
+# metadata:
+#   name: nginx-app-binary
+#   labels:
+#     app: nginx-app
+# spec:
+#   source:
+#     type: Binary
+#     binary: {}
+#   strategy:
+#     type: Docker
+#     dockerStrategy:
+#       dockerfilePath: Dockerfile
+#   output:
+#     to:
+#       kind: ImageStreamTag
+#       name: nginx-app:latest
+#
+# 사용법:
+# oc start-build nginx-app-binary --from-dir=. --follow

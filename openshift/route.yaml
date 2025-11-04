@@ -1,0 +1,83 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: nginx-app
+  labels:
+    app: nginx-app
+    app.kubernetes.io/name: nginx-app
+  annotations:
+    description: "HTTP route for Nginx application"
+spec:
+  to:
+    kind: Service
+    name: nginx-app
+    weight: 100
+  port:
+    targetPort: http
+  wildcardPolicy: None
+
+---
+# HTTPS 라우트 (TLS Edge Termination)
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: nginx-app-secure
+  labels:
+    app: nginx-app
+    app.kubernetes.io/name: nginx-app
+  annotations:
+    description: "HTTPS route for Nginx application with TLS termination"
+spec:
+  to:
+    kind: Service
+    name: nginx-app
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
+
+---
+# HTTPS 라우트 (TLS Re-encryption) - 백엔드도 암호화
+# apiVersion: route.openshift.io/v1
+# kind: Route
+# metadata:
+#   name: nginx-app-reencrypt
+#   labels:
+#     app: nginx-app
+# spec:
+#   to:
+#     kind: Service
+#     name: nginx-app
+#     weight: 100
+#   port:
+#     targetPort: https
+#   tls:
+#     termination: reencrypt
+#     insecureEdgeTerminationPolicy: Redirect
+#     destinationCACertificate: |-
+#       -----BEGIN CERTIFICATE-----
+#       # 백엔드 CA 인증서
+#       -----END CERTIFICATE-----
+
+---
+# HTTPS 라우트 (TLS Passthrough) - TLS를 Pod까지 전달
+# apiVersion: route.openshift.io/v1
+# kind: Route
+# metadata:
+#   name: nginx-app-passthrough
+#   labels:
+#     app: nginx-app
+# spec:
+#   host: nginx-app-passthrough.apps.example.com
+#   to:
+#     kind: Service
+#     name: nginx-app
+#     weight: 100
+#   port:
+#     targetPort: https
+#   tls:
+#     termination: passthrough
+#     insecureEdgeTerminationPolicy: Redirect

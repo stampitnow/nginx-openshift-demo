@@ -1,0 +1,174 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-app
+  labels:
+    app: nginx-app
+    app.kubernetes.io/name: nginx-app
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: nginx-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nginx-app
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: nginx-app
+        version: v1
+    spec:
+      containers:
+      - name: nginx
+        # 이미지는 빌드 후 자동으로 업데이트됩니다
+        # 또는 Docker Hub의 이미지를 직접 사용할 수 있습니다
+        image: nginx:1.25-alpine
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+          name: http
+
+        # 환경 변수 (필요시 추가)
+        env:
+        - name: TZ
+          value: "Asia/Seoul"
+        - name: NGINX_PORT
+          value: "8080"
+
+        # 리소스 제한 및 요청
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+
+        # Liveness Probe - 컨테이너가 살아있는지 확인
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+
+        # Readiness Probe - 트래픽을 받을 준비가 되었는지 확인
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+
+        # Startup Probe - 애플리케이션 시작 확인 (느린 시작 대응)
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 0
+          periodSeconds: 5
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 12
+
+        # 보안 컨텍스트
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+
+        # 볼륨 마운트 (ConfigMap이나 Secret 사용시)
+        # volumeMounts:
+        # - name: nginx-config
+        #   mountPath: /etc/nginx/nginx.conf
+        #   subPath: nginx.conf
+        # - name: html-content
+        #   mountPath: /usr/share/nginx/html
+
+      # Pod 수준 보안 컨텍스트
+      securityContext:
+        fsGroup: 101
+        runAsNonRoot: true
+
+      # 재시작 정책
+      restartPolicy: Always
+
+      # DNS 정책
+      dnsPolicy: ClusterFirst
+
+      # 종료 유예 기간 (초)
+      terminationGracePeriodSeconds: 30
+
+      # 볼륨 정의 (필요시)
+      # volumes:
+      # - name: nginx-config
+      #   configMap:
+      #     name: nginx-config
+      # - name: html-content
+      #   configMap:
+      #     name: nginx-html
+
+---
+# Horizontal Pod Autoscaler - 자동 스케일링
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nginx-app-hpa
+  labels:
+    app: nginx-app
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: nginx-app
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 15
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 15
+      - type: Pods
+        value: 2
+        periodSeconds: 15
+      selectPolicy: Max
